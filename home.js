@@ -2,11 +2,11 @@
 (() => {
 /* 개요 — 오늘 할 일(최적화 제안 승인) + 기간 성과 + 변경 전후 성과 + 변경 내역 + 알림 + 자동 규칙 + 매출 상위 소재 + 성과 진단.
    cx = { ind, st, rng(카드ID, 기본종류) } — 카드마다 기간 칩으로 따로 바꿀 수 있다. */
-const U = window.UI, R = window.RANGE;
+const U = window.UI, R = window.RANGE, A = window.AGENT_UI;
 const { esc, won, wonS, cnt, pct, icon, delta, card, kpi, rangeChip } = U;
 
 const DIR = { up: ['good', '인상'], down: ['warn', '인하'], off: ['crit', 'OFF'], hold: ['mute', '유지'], fresh: ['info', '리프레시'] };
-const EV = { apply: ['good', '승인 적용'], weight: ['warn', '입찰 가중치'], rule: ['info', '규칙 엔진'], propose: ['acc', '제안 생성'], pc: ['mute', '지면 점검'], gap: ['crit', '수집 누락'] };
+const EV = { agent: ['acc', '에이전트'], apply: ['good', '승인 적용'], weight: ['warn', '입찰 가중치'], rule: ['info', '규칙 엔진'], propose: ['acc', '제안 생성'], pc: ['mute', '지면 점검'], gap: ['crit', '수집 누락'] };
 const MODE = { auto: ['good', '자동'], propose: ['info', '제안'], alert: ['warn', '알림'] };
 
 const pendingOf = (ops, today) => {
@@ -25,7 +25,7 @@ const itemRow = (it, pick = null, held = false) => {
   const dt = it.dirText || (it.dir === 'off' ? 'OFF' : `${changePct(it) > 0 ? '+' : ''}${changePct(it)}%`);
   const act = it.act || (it.dir === 'off' ? 'OFF 제안 (승인 전엔 유지)' : `입찰 ${cnt(it.bid)}원 → ${cnt(it.new)}원`);
   const inner = `<span class="badge b dir tone-${tone}">${esc(dt)}</span><div class="grow"><div class="t">${esc(it.name || '')}${it.group ? ` <span class="sm">${esc(it.group)}</span>` : ''}</div>
-    <div class="sm">${esc(it.reason || '')}${it.reason ? ' → ' : ''}${esc(act)}</div></div>${held ? '<span class="badge tone-mute">보류</span>' : ''}`;
+    ${A.why(it) ? `<div class="sm">${esc(act)}</div>${A.why(it)}` : `<div class="sm">${esc(it.reason || '')}${it.reason ? ' → ' : ''}${esc(act)}</div>`}</div>${held ? '<span class="badge tone-mute">보류</span>' : ''}`;
   if (pick == null) return `<div class="li${held ? ' off' : ''}">${inner}</div>`;
   return `<label class="li pick${pick ? '' : ' off'}"><input type="checkbox" data-bid-sel="${esc(it.id)}"${pick ? ' checked' : ''} aria-label="${esc(it.name || '')} 승인 대상에 포함">${inner}</label>`;
 };
@@ -107,7 +107,9 @@ const inboxCard = (cx, p) => {
   const row = (it) => (canPick ? itemRow(it, s.on(it.id)) : itemRow(it, null, !!it.held || (p.live && st.approved && !s.on(it.id))));
   const body = items.length ? pickBar + shown.map(row).join('') : '<div class="empty">지금 승인할 제안이 없습니다. 다음 주간 제안은 월요일 09:17에 올라옵니다.</div>';
   const more = items.length > 3 ? `<button type="button" class="link" data-toggle="inboxAll">${st.inboxAll ? '접기' : `나머지 ${items.length - 3}건 펼치기`}</button>` : '';
-  return card({ id: 'inbox', span: 7, title: head, sub: `예상 영향 금액 순 · ${esc(summary)}`, body: `<div>${body}</div><div class="card-h" style="border-top:1px solid var(--line);padding-top:12px">${more || '<span></span>'}${approveBtn(p, st)}</div>${ruleBox(cx.ind.ops.ruleProposal, st)}${planBox(cx.ind.ops.reviewPlan)}` });
+  /* 에이전트 기록이 있으면 탭: 제안 / 지켜보는 소재 / 보호한 소재. 제안 탭의 선택 승인 동작은 그대로 */
+  const lists = A.hasLists(cx), other = lists ? A.tabBody(cx) : null;
+  return card({ id: 'inbox', span: 7, title: head, sub: `예상 영향 금액 순 · ${esc(summary)}`, body: `${lists ? A.tabs(cx, items.length) : ''}<div>${other == null ? body : other}</div>${other == null ? `<div class="card-h" style="border-top:1px solid var(--line);padding-top:12px">${more || '<span></span>'}${approveBtn(p, st)}</div>` : ''}${ruleBox(cx.ind.ops.ruleProposal, st)}${planBox(cx.ind.ops.reviewPlan)}` });
 };
 
 /* 오늘 발동한 '제안' 모드 규칙 — 승인하면 오늘만 적용, 밤 12시 원복 (카톡 [✅ 제안 적용하기]와 같은 1회용 승인) */
@@ -174,12 +176,13 @@ const scoreCard = (cx) => {
 
 const logCard = (cx) => {
   const { ind, st } = cx, r = cx.rng('log');
-  const evs = (ind.ops.timeline || []).filter((e) => R.inRange(e.date, r));
+  /* 에이전트 활동은 데이터 기준일(어제) 뒤인 오늘 것도 보여준다 — 기간이 최신 날짜까지일 때만 */
+  const evs = (ind.ops.timeline || []).filter((e) => R.inRange(e.date, r) || (e.type === 'agent' && r.to === st.bounds.to && e.date > r.to));
   const span = R.spanDays(r);
   const strip = span <= 31 ? `<div class="strip" style="grid-template-columns:repeat(${span},minmax(0,1fr))">${R.dateList(r).map((d) => {
     const es = evs.filter((e) => e.date === d), top = es[0];
     return `<div data-tip="${esc(R.mdw(d))}${es.length ? ` · ${esc(es.map((e) => e.title).join(' / '))}` : ' · 변경 없음'}"><div class="d ${top ? esc(top.type) : ''}"></div><span class="sm">${Number(d.slice(8))}</span></div>`;
-  }).join('')}</div><div class="legend"><span><s style="background:var(--good)"></s>승인 적용</span><span><s style="background:var(--warn)"></s>입찰 가중치</span><span><s style="background:var(--info)"></s>규칙 엔진</span><span><s style="background:var(--c4)"></s>제안 생성</span><span><s style="background:var(--crit)"></s>수집 누락</span></div>` : '';
+  }).join('')}</div><div class="legend"><span><s style="background:var(--good)"></s>승인 적용</span><span><s style="background:var(--warn)"></s>입찰 가중치</span><span><s style="background:var(--info)"></s>규칙 엔진</span><span><s style="background:var(--c4)"></s>제안 생성</span><span><s style="background:var(--acc)"></s>에이전트</span><span><s style="background:var(--crit)"></s>수집 누락</span></div>` : '';
   const shown = st.logAll ? evs : evs.slice(0, 5);
   const list = shown.map((e) => { const [tone, lb] = EV[e.type] || ['mute', esc(e.type)]; return `<div class="li"><span class="dot ${tone === 'acc' ? 'info' : tone}"></span><div class="grow"><div>${esc(e.title)}</div><div class="sm">${esc(R.mdw(e.date))}${e.detail ? ` · ${esc(e.detail)}` : ''}</div></div><span class="badge tone-${tone}">${lb}</span></div>`; }).join('');
   const nW = evs.filter((e) => e.type === 'weight').length, nA = evs.filter((e) => e.type === 'apply').length, nR = evs.filter((e) => e.type === 'rule').length;
@@ -196,7 +199,7 @@ const alertsOf = (cx, p) => {
   const gaps = (ind.ops.timeline || []).filter((e) => e.type === 'gap' && R.inRange(e.date, r)).length;
   if (gaps) out.push(['crit', '누락', `데이터 수집 누락 ${gaps}일 (진단에서 제외)`]);
   const w = ind.ops.weather, rain = (ind.ops.rules?.rules || []).find((x) => x.id === 'rain_mobile' && x.enabled);
-  if (w && w.tomorrow && rain && w.tomorrow.rain_prob >= 70) out.push(['warn', '날씨', `내일 ${esc(w.location?.name || '')} 강수확률 ${w.tomorrow.rain_prob}% → 비 오는 날 규칙 발동 예정`]);
+  if (w && w.tomorrow && rain && w.tomorrow.rain_prob >= 70) out.push(['warn', '날씨', `내일 ${esc(w.location?.name || '')} 강수확률 ${esc(String(w.tomorrow.rain_prob))}% → 비 오는 날 규칙 발동 예정`]);
   if (p.failed) out.push(['crit', '실패', esc(failText(p))]);
   if (p.live) out.push(['info', '승인', `입찰 제안 ${p.a.count}건 승인 대기 (${R.md(p.a.expires)}까지)`]);
   (ind.ops.rules?.rules || []).filter((x) => x.mode === 'propose' && (x.fired_dates || []).includes(st.bounds.to)).forEach((x) => out.push(['info', '제안', `${esc(x.name)} 제안 대기`]));
@@ -234,7 +237,7 @@ const rulesCard = (cx) => {
       <b>${esc(x.name)}</b><div class="sm">${esc(x.desc || '')}</div><div class="sm">${eff}</div>${confirm}</div>`;
   };
   return card({ id: 'rules', title: `자동 규칙 ${cfg.rules.length}개`, sub: `조건 → 행동 → 자정 원복${cfg.last_run ? ` · 마지막 평가 ${esc(cfg.last_run.slice(5, 16).replace('T', ' '))}` : ''}`,
-    tools: `${w ? `<span class="badge tone-info">${esc(cfg.region || '')} · 강수 ${w.rain_prob}% · ${w.tmin}~${w.tmax}℃</span>` : ''}${rangeChip('rules', r, st)}`,
+    tools: `${w ? `<span class="badge tone-info">${esc(cfg.region || '')} · 강수 ${esc(String(w.rain_prob))}% · ${esc(String(w.tmin))}~${esc(String(w.tmax))}℃</span>` : ''}${rangeChip('rules', r, st)}`,
     body: `<div class="rules">${cfg.rules.map(ruleBox).join('')}</div><div class="note">날씨·요일 규칙은 가설입니다. 발동일과 미발동일 성과를 비교해 유지·폐기를 결정합니다. 모든 조정은 그룹당 ±20~30% 상한, 자정 원복. 스위치는 두 번 눌러 확정되며 변경 내역에 남습니다.</div>` });
 };
 
@@ -266,12 +269,22 @@ const whyCard = (cx) => {
     body: st.whyOpen ? `<div>${body}</div>` : first ? `<div class="alert"><span class="dot ${j0.s}" style="margin-top:4px"></span><span>${esc(first.name)} · ROAS ${cnt(first.roas)}% · ${U.STATE_WORD[j0.s]} → ${esc(j0.act)}</span></div>` : '' });
 };
 
+/* 운영 진단 — 광고 운영 에이전트의 진단 글(광고비 급변 원인·지출 부족 고효율 소재 등). 숫자와 원인 판단은 서버 프로그램이 계산한 그대로 보여준다 */
+const agentCard = (cx) => {
+  const ag = cx.ind.ops.agent;
+  if (!ag || !(ag.findings || []).length) return '';
+  const rows = ag.findings.map((f) => `<div class="li"><span class="badge b ${f.level === 'warn' ? 'solid-warn' : 'tone-info'}">${f.level === 'warn' ? '주의' : '참고'}</span>
+    <div class="grow"><div class="t">${esc(f.title)}</div><div class="sm">${esc(f.text)}</div></div></div>`).join('');
+  return card({ id: 'agent', title: '운영 진단', sub: `${esc(R.md(ag.until || ag.date))}까지의 데이터 기준 · 숫자는 프로그램이 계산${ag.summary && ag.ai ? ' · 요약은 AI 작성' : ''}`,
+    body: `${ag.summary ? `<div class="alert"><span>${esc(ag.summary)}</span></div>` : ''}<div>${rows}</div>` });
+};
+
 const pageHome = (cx) => {
   const { ind, st } = cx;
   const p = pendingOf(ind.ops, st.today);
   const alerts = alertsOf(cx, p);
-  return `${U.dateBar(st)}${hero(cx, p, alerts)}${kpis(cx)}
-    <div class="grid">${inboxCard(cx, p)}${scoreCard(cx)}${logCard(cx)}${alertCard(alerts)}${rulesCard(cx)}${topCreatives(cx)}${whyCard(cx)}</div>`;
+  return `${A.statusBar(cx)}${U.dateBar(st)}${hero(cx, p, alerts)}${kpis(cx)}
+    <div class="grid">${A.todayCard(cx)}${A.salesCard(cx)}${agentCard(cx)}${inboxCard(cx, p)}${scoreCard(cx)}${logCard(cx)}${alertCard(alerts)}${rulesCard(cx)}${topCreatives(cx)}${whyCard(cx)}</div>`;
 };
 
 window.PAGE_HOME = { pageHome };

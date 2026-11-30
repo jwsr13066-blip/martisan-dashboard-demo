@@ -144,7 +144,7 @@ const part = (st, rv, p) => {
   const blocks = p.blocks.map((b) => (b.state !== 'ok' ? idle(b) : p.type === 'SA' ? saBlock(st, rv, b, b === main) + negCard(st, rv, b) : daBlock(st, rv, b, b === main))).join('');
   if (!p.blocks.length) return '';
   return `<div class="part" id="sec-rv-${p.type}"><span class="tag ${LABEL[2]}">${LABEL[0]}</span><h2>${LABEL[1]}</h2><div class="rv-ch">${pills}</div></div>
-    <div class="grid">${blocks}${planCard(st, rv, '② 보완·효율화 계획', rv.plan[p.type] || [], `rv-plan-${p.type}`)}${planCard(st, rv, '③ 광고 아이디어 제안', rv.ideas[p.type] || [], `rv-idea-${p.type}`)}</div>`;
+    <div class="grid">${blocks}${agentLine(rv, p.type)}${planCard(st, rv, '② 보완·효율화 계획', rv.plan[p.type] || [], `rv-plan-${p.type}`)}${planCard(st, rv, '③ 광고 아이디어 제안', rv.ideas[p.type] || [], `rv-idea-${p.type}`)}</div>`;
 };
 
 const mixCard = (st, rv) => {
@@ -172,7 +172,7 @@ const nextPart = (st, rv) => {
     <div class="grid"><section class="card s4"><div class="card-h"><h3>목표</h3></div><div class="mets" style="grid-template-columns:1fr 1fr">${met('ROAS', `${g.roas}%+`, `이 달 ${pctS(rv.header.roas)}`)}${met('매출', g.monthly_goal ? `${man(g.monthly_goal)}원` : `+${g.rev_growth}%`, g.monthly_goal ? '월 매출 목표' : '이 달 대비 · 목표 금액 미설정')}</div></section>
       <section class="card s8"><div class="card-h"><h3>매체별 예산안</h3></div>${table(['매체', '이 달 비중', '제안 비중'], (rv.mix || []).map((r) => [esc(r[0]), `${r[1]}%`, `${r[3]}%`]))}</section>
       <section class="card s12"><div class="card-h"><h3>주차별 실행 일정</h3></div>${sched}</section>
-      ${approveCard(st, rv, appr)}</div>`;
+      ${agentWatch(rv)}${approveCard(st, rv, appr)}</div>`;
 };
 const approveCard = (st, rv, appr) => {
   if (!appr.length) return '';
@@ -218,6 +218,30 @@ const hero = (st, rv) => {
     <div class="note">구매 ${cnt(h.conv)}건 (${h.conv_change == null ? '—' : `${h.conv_change > 0 ? '▲' : '▼'} ${Math.abs(h.conv_change)}%`})${(h.notes || []).length ? ` · ${esc(h.notes.join(' · '))}` : ''}</div></section>`;
 };
 
+/* ---------- 이번 달 에이전트가 한 일 (rv.agent — 실행 기록이 있는 달에만 붙는다. 없으면 세 곳 모두 그리지 않는다) ---------- */
+const NOTE_TONE = { '잘 본 것': 'tone-good', '찾아낸 것': 'tone-info', '놓친 것': 'tone-warn' };
+const agentCard = (rv) => {
+  const a = rv.agent;
+  if (!a) return '';
+  const order = ['잘 본 것', '찾아낸 것', '놓친 것'];   // 잘한 점 먼저
+  const notes = (a.notes || []).slice().sort((x, y) => order.indexOf(x.kind) - order.indexOf(y.kind))
+    .map((n) => `<div class="li"><span class="badge b ${NOTE_TONE[n.kind] || 'tone-mute'}">${esc(n.kind)}</span><div class="grow">${esc(n.text)}</div></div>`).join('');
+  return `<section class="card s12" id="sec-rv-agent"><div class="card-h"><h3>이번 달 에이전트가 한 일</h3>${a.preview ? `<span class="badge tone-warn">${esc(a.preview)}</span>` : ''}</div>
+    <div class="mets">${met('계정 확인', `${cnt(a.checks)}회`, `매일 12시 확인 · 주간 점검 ${cnt(a.reviews)}회`)}${met('올린 제안', `${cnt(a.proposed)}건`, `적용 ${cnt(a.applied)} · 보류 ${cnt(a.held)}`)}
+      ${met('먼저 찾아낸 이상 징후', `${cnt(a.anomalies)}건`, esc((a.anomaly_names || []).join(' · ') || '없음'))}${met('깎지 않고 보호한 소재', `${cnt(a.protected)}개`, '최근 부진 · 1년 성과 우수')}</div>${notes ? `<div>${notes}</div>` : ''}</section>`;
+};
+const agentLine = (rv, type) => {
+  const s = type === 'SA' && rv.agent && rv.agent.sa;
+  if (!s || !(s.proposed || s.applied)) return '';
+  return `<section class="card s12"><div class="card-h"><h3>에이전트 판단</h3></div><div class="sm">이 매체에서 에이전트가 올린 제안 ${cnt(s.proposed)}건 · 적용 ${cnt(s.applied)}건${s.before_roas != null ? ` · 적용분 전후 7일 ROAS ${cnt(s.before_roas)}% → ${cnt(s.after_roas)}%` : ''}</div></section>`;
+};
+const agentWatch = (rv) => {
+  const w = rv.agent && rv.agent.watch, ev = ((rv.next || {}).events || []).map((e) => (Array.isArray(e) ? e[1] : '')).filter(Boolean);  // 시즌 일정 = [날짜, 이름, 메모]
+  if (!w || !(w.cooling || w.underfunded)) return '';
+  const bits = [w.cooling ? `관찰 중인 소재 ${cnt(w.cooling)}개의 전후 성과` : '', w.underfunded ? `지출이 부족한 고효율 소재 ${cnt(w.underfunded)}개` : '', ev.length ? `시즌 일정 ${esc(ev.slice(0, 2).join(' · '))}` : ''].filter(Boolean);
+  return `<section class="card s12"><div class="card-h"><h3>에이전트가 다음 달 지켜볼 것</h3></div><div class="sm">${bits.join(' · ')}</div></section>`;
+};
+
 const pageReview = (cx) => {
   const { st } = cx, L = list(), rv = current(st);
   if (!rv) {
@@ -227,7 +251,7 @@ const pageReview = (cx) => {
   const sel = `<label class="sm" for="rv-month">리뷰 달</label><select id="rv-month" class="inp" data-review-month="1">${L.map((r) => `<option value="${r.month}"${r.month === rv.month ? ' selected' : ''}>${r.month}${r.status === 'draft' ? ' · 검토 중' : ''}</option>`).join('')}</select>`;
   return `<div class="rv"><div class="rv-tools"><span>${esc(rv.month.slice(0, 4))}년 ${Number(rv.month.slice(5, 7))}월 · 비교 기준 ${Number(rv.prev_month.slice(5, 7))}월 · ${md(rv.generated_at.slice(0, 10))} ${rv.generated_at.slice(11, 16)} 집계</span>
     <span class="rv-sel">${sel}<button type="button" class="btn2" data-print="1">${icon('cal', 14)} 고객용 PDF 저장</button></span></div>
-    ${statusBar(st, rv)}<div class="grid" id="sec-rv-top">${hero(st, rv)}</div>
+    ${statusBar(st, rv)}<div class="grid" id="sec-rv-top">${hero(st, rv)}${agentCard(rv)}</div>
     ${rv.parts.map((p) => part(st, rv, p)).join('')}
     <div class="part" id="sec-rv-mix"><span class="tag t-x">매체 간 효율화</span><h2>어디에 돈을 더 쓸까</h2></div><div class="grid">${mixCard(st, rv)}${rulesCard(rv)}</div>
     ${nextPart(st, rv)}<div class="grid">${evidence(rv)}</div></div>`;

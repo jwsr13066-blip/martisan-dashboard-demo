@@ -318,3 +318,17 @@ details.fold > summary::-webkit-details-marker { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
 
+/* 에이전트 활동 — 상태 줄 · 오늘 한 일 · 계정 확인 · 알림 팝업 · 제안 탭 */
+.ag-bar { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; padding: 10px 14px; border-radius: 14px; border: 1px solid var(--line); background: var(--card); color: var(--text); font-size: 13px; flex-wrap: wrap; }
+.ag-bar .sm { margin-left: auto; }
+.ag-bell { position: relative; } .ag-n { background: var(--crit); color: var(--on-crit); border-radius: 9px; padding: 0 6px; font-size: 11px; }
+.ag-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; }
+.ag-tile { background: var(--inset); border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 4px; } .ag-tile b { font-size: 20px; }
+.ag-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 8px 24px; } .sm.b { font-weight: 700; padding-bottom: 4px; }
+.ag-tabs { display: flex; gap: 6px; flex-wrap: wrap; padding-bottom: 8px; }
+.ag-chips { display: flex; gap: 4px; flex-wrap: wrap; margin: 4px 0 2px; } .ag-chips span { font-size: 12px; padding: 2px 8px; border-radius: 8px; background: var(--chip); color: var(--mute); }
+.ag-dim { position: fixed; inset: 0; z-index: 60; background: rgba(0, 0, 0, .35); display: flex; align-items: center; justify-content: center; padding: 16px; }
+.ag-modal { background: var(--card); color: var(--text); border-radius: 18px; box-shadow: var(--shadow); padding: 20px; width: min(480px, 100%); max-height: 86vh; overflow: auto; display: flex; flex-direction: column; gap: 10px; }
+.ag-modal h3 { margin: 0; font-size: 17px; } .ag-acts { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; } .ag-acts .btn { min-height: 40px; }
+.ag-facts { background: var(--inset); border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; gap: 4px; }
+.strip .d.agent { background: var(--acc); }

@@ -19,7 +19,7 @@
   const ch0 = channels[0].id;
   const cr = live.creatives;
   const creatives = cr && cr.ads && cr.ads.length
-    ? { ...cr, ads: cr.ads.map((a) => ({ ...a, channelId: ch0 })) }
+    ? { ...cr, ads: cr.ads.map((a) => ({ ...a, channelId: ch0, image: a.image ? (cr.image_base || '') + a.image : '' })) }  // 이미지 주소의 공통 앞부분은 빌더가 한 번만 싣는다
     : null;
 
   /* 애드부스트 상품별(소재 성과 화면) — 쇼핑검색 소재와 같은 모양, 매체별로 따로 */
@@ -44,7 +44,7 @@
     groups: (live.groups && live.groups.groups) || [], groupDaily: (live.groups && live.groups.daily) || {},
     firstDate: dates[0], lastDate: live.source_last_date || dates[dates.length - 1],
     ops: { approvals: live.approvals, history: live.history, timeline: live.timeline, rules: live.rules || null, weather: live.weather || null,
-      pending: live.pending_sources || [], generatedAt: live.generated_at, reviewPlan: live.review_plan || null, ruleProposal: live.rule_proposal || null },
+      pending: live.pending_sources || [], generatedAt: live.generated_at, reviewPlan: live.review_plan || null, ruleProposal: live.rule_proposal || null, agent: live.agent || null },
   };
   window.MARTISAN_DATA = { ...window.MARTISAN_DATA, DATA: { live: industry }, LIVE: true, END_DATE: industry.lastDate };
 })();

@@ -2,7 +2,7 @@
 /* 화면 조립 — 상태(기간·카드별 기간·테마·페이지) + 메뉴 + 이벤트. 페이지 내용은 home.js · pages.js · creatives.js. */
 (() => {
 const D = window.MARTISAN_DATA, LIVE = !!D.LIVE;
-const U = window.UI, R = window.RANGE;
+const U = window.UI, R = window.RANGE, A = window.AGENT_UI;
 const { esc, icon } = U;
 
 const PAGES = [
@@ -34,6 +34,7 @@ let state = {
   theme: store.get(THEME_KEY) || (LIVE ? D.DATA.live.theme : 'cream') || 'cream',
   today: LIVE ? kstToday() : D.END_DATE, ruleArm: null, ruleBusy: false, ruleMsg: {}, adChannel: null, inboxAll: false, logAll: false, whyOpen: false, tableOpen: false, adSort: 'rev', adAll: false, axis: 'background', trendUnit: 'week',
   reviewMonth: null, reviewEdit: null, reviewEdits: {}, reviewRemoved: [], reviewArm: null, reviewBusy: null, reviewMsg: {},
+  agentPop: null, inboxTab: 'items',  // 에이전트 알림 팝업(visit·check·box) · 최적화 제안 탭
 };
 
 /* 카드 기본 기간 종류 → 실제 기간 */
@@ -84,7 +85,7 @@ const renderMain = () => {
   const gen = ind.ops && ind.ops.generatedAt ? ` · 갱신 ${R.md(ind.ops.generatedAt.slice(0, 10))} ${ind.ops.generatedAt.slice(11, 16)}` : '';
   const cx = { ind, st: state, rng: rangeFor };
   document.getElementById('main').innerHTML = `<div class="topbar"><div><h1>${esc(page.name)}</h1><div class="meta">${esc(ind.brand)} · 데이터 기준일 ${R.mdw(state.bounds.to)}${gen}${LIVE ? '' : ' · 샘플 데이터'}</div></div>
-    <div class="top-tools">${U.canAct() ? '' : '<span class="chip" title="이 주소로는 숫자를 보기만 할 수 있습니다. 입찰·규칙 변경은 담당 대행사가 진행합니다.">보기 전용</span>'}${themeMenu()}</div></div>${RENDER[state.page](cx)}`;
+    <div class="top-tools">${U.canAct() ? '' : '<span class="chip" title="이 주소로는 숫자를 보기만 할 수 있습니다. 입찰·규칙 변경은 담당 대행사가 진행합니다.">보기 전용</span>'}${A.bell(cx)}${themeMenu()}</div></div>${RENDER[state.page](cx)}${A.popups(cx)}`;
 };
 
 const render = (after) => {
@@ -226,6 +227,13 @@ const onClick = (ev) => {
   const base = insidePop ? {} : { chipOpen: null, themeOpen: false };
   const q = (sel) => t.closest(sel);
   let b;
+  /* 에이전트 알림 팝업 — 닫을 때 '마지막 방문'을 기록한다. 팝업 안쪽을 누른 것은 닫기로 치지 않는다 */
+  if ((b = q('[data-agent-go]'))) { A.markSeen(); const go = b.dataset.agentGo, sec = go === 'check' ? 'sec-agent-check' : go === 'score' ? 'sec-score' : go === 'agent' ? 'sec-agent' : 'sec-inbox';
+    return setState({ ...base, agentPop: null, page: 'home', inboxTab: go === 'protected' ? 'protected' : 'items' }, () => scrollTo(sec)); }
+  if (q('[data-agent-read]')) { A.markRead(); return setState({}); }
+  if ((b = q('[data-agent-close]')) && (b.tagName === 'BUTTON' || !q('.ag-modal'))) { A.markSeen(); return setState({ agentPop: null }); }
+  if ((b = q('[data-agent-pop]'))) return setState({ ...base, agentPop: b.dataset.agentPop });
+  if ((b = q('[data-inbox-tab]'))) return setState({ ...base, inboxTab: b.dataset.inboxTab, inboxAll: false });
   if ((b = q('[data-ind]'))) return setState({ ...initialFor(b.dataset.ind), page: state.page });
   if ((b = q('[data-page]'))) { ev.preventDefault(); const sec = b.dataset.sec; return setState({ ...base, page: b.dataset.page, ...(b.dataset.adch ? { adChannel: b.dataset.adch } : {}) }, () => (sec ? scrollTo(sec) : window.scrollTo({ top: 0 }))); }
   if ((b = q('[data-adch]'))) return setState({ ...base, adChannel: b.dataset.adch });
@@ -282,7 +290,7 @@ const onChange = (ev) => {
 
 document.addEventListener('click', onClick);
 document.addEventListener('change', onChange);
-document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && (state.chipOpen || state.themeOpen || state.ruleArm)) setState({ chipOpen: null, themeOpen: false, ruleArm: null }); });
+document.addEventListener('keydown', (ev) => { if (ev.key !== 'Escape') return; if (state.agentPop) { A.markSeen(); setState({ agentPop: null }); } else if (state.chipOpen || state.themeOpen || state.ruleArm) setState({ chipOpen: null, themeOpen: false, ruleArm: null }); });
 
 /* 공용 툴팁 */
 const tip = document.getElementById('tip');
@@ -295,5 +303,6 @@ document.addEventListener('mousemove', (ev) => {
 });
 
 if (window.PAGE_REVIEW) { const rv0 = window.PAGE_REVIEW.current(state); if (rv0) state = { ...state, ...rvSwitch(rv0.month) }; }
+state = { ...state, agentPop: A.firstPop(D.DATA[state.industry], state.today) };  // 접속하면 뜨는 요약(새 알림이 있을 때만)
 render();
 })();
